@@ -7,7 +7,15 @@ cd "$script_dir/.."
 
 "$script_dir/verify_ios_release.sh"
 
-build_args=(build ipa --release)
+# IOS_CONFIG_ONLY=1 stops after writing Generated.xcconfig (version, build
+# number, dart-defines), for a CI that archives and signs with its own Xcode
+# step — see bitrise.yml. The dart-defines below stay the one list both paths
+# read.
+if [[ "${IOS_CONFIG_ONLY:-0}" == "1" ]]; then
+  build_args=(build ios --config-only --release)
+else
+  build_args=(build ipa --release)
+fi
 
 if [[ -n "${API_BASE_URL:-}" ]]; then
   build_args+=(--dart-define="API_BASE_URL=${API_BASE_URL}")
@@ -31,7 +39,7 @@ if [[ -n "${FLUTTER_BUILD_NUMBER:-}" ]]; then
   build_args+=(--build-number="$FLUTTER_BUILD_NUMBER")
 fi
 
-if [[ "${IOS_NO_CODESIGN:-0}" == "1" ]]; then
+if [[ "${IOS_NO_CODESIGN:-0}" == "1" && "${IOS_CONFIG_ONLY:-0}" != "1" ]]; then
   build_args+=(--no-codesign)
 fi
 

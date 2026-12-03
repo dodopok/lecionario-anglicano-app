@@ -62,6 +62,14 @@ como `versionName`/`versionCode` no Android e como
 
 Detalhes em [docs/versioning.md](docs/versioning.md).
 
+## Release
+
+Os builds de release rodam no **Bitrise**: um commit da versão na `main` e uma
+tag `v<versão>` geram o iOS no TestFlight e o Android na faixa interna do
+Play. Configuração em [docs/BITRISE.md](docs/BITRISE.md); o passo a passo,
+com o caminho local e as lojas, está na skill
+[`release`](.agent-skills/release/SKILL.md).
+
 ## Distribuição iOS
 
 O projeto já inclui ícone, launch screen, privacy manifest e configuração de assinatura para o target Runner. Para preparar um build do TestFlight, consulte:

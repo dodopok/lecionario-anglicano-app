@@ -1,5 +1,9 @@
 # Checklist de release
 
+O fluxo de release (Bitrise ou Mac, versão, tag e lojas) está na skill
+[`release`](../.agent-skills/release/SKILL.md) e em [BITRISE.md](BITRISE.md).
+Esta lista é o que conferir antes.
+
 ## Código e qualidade
 
 - [ ] `flutter pub get`

@@ -1,0 +1,132 @@
+# Release builds on Bitrise (https://bitrise.io): iOS to TestFlight and
+# Android to the Play Console internal track, without a local Mac.
+#
+# A tag that starts with "v" (v1.2.0) runs the `release` pipeline, which
+# builds both; either workflow can also be started by hand. Version and build
+# number come from pubspec.yaml (tool/version.sh): bump them in a commit on
+# main before tagging.
+#
+# Both workflows build through the repository's own scripts
+# (tool/build_ios_release.sh, tool/build_android_release.sh), so the release
+# checks and the list of dart-defines live in one place.
+#
+# This repository is public: keep the Bitrise project private and never expose
+# its secrets to pull request builds.
+#
+# Secrets live only in Bitrise, never in this file. Setup: docs/BITRISE.md.
+#   - App Store Connect API key, as the project's Apple service connection
+#   - Apple Distribution certificate (.p12), under Code signing
+#   - Android upload keystore, under Code signing
+#   - Play service account JSON, as a file with id SERVICE_ACCOUNT_JSON_KEY
+#   - Secrets: APP_INTERNAL_IDENTIFIER (required), API_BASE_URL and API_KEY
+#     (optional)
+
+format_version: "11"
+default_step_lib_source: https://github.com/bitrise-io/bitrise-steplib.git
+project_type: flutter
+
+app:
+  envs:
+  - BUNDLE_ID: br.com.caminhoanglicano.lecionarioanglicano
+  - PACKAGE_NAME: br.com.caminhoanglicano.lecionarioanglicano
+
+trigger_map:
+- tag: v*
+  pipeline: release
+
+pipelines:
+  release:
+    workflows:
+      ios-testflight: {}
+      android-play-internal: {}
+
+workflows:
+  _setup:
+    steps:
+    # Loads the SSH key Bitrise keeps for the project (Project settings >
+    # Repository) when it clones over SSH.
+    - activate-ssh-key@4:
+        run_if: '{{getenv "SSH_RSA_PRIVATE_KEY" | ne ""}}'
+    - git-clone@8: {}
+    - flutter-installer@1:
+        inputs:
+        - version: stable
+    - script@1:
+        title: Check the release secrets and get Flutter packages
+        inputs:
+        - content: |-
+            set -euo pipefail
+            # Without the identifier the app cannot reach the API at all, and
+            # the build would still go through and reach the testers.
+            if [ -z "${APP_INTERNAL_IDENTIFIER:-}" ]; then
+              echo "APP_INTERNAL_IDENTIFIER is not set in Bitrise Secrets." >&2
+              exit 1
+            fi
+            flutter --version
+            flutter pub get
+
+  ios-testflight:
+    meta:
+      bitrise.io:
+        stack: osx-xcode-27.2.x
+    before_run:
+    - _setup
+    steps:
+    - script@1:
+        title: Generate the Flutter iOS config and install pods
+        inputs:
+        - content: |-
+            set -euo pipefail
+            # Runs the iOS release checks, then writes Generated.xcconfig
+            # (version, build number, dart-defines) so the archive below
+            # compiles the Dart side as a release.
+            IOS_CONFIG_ONLY=1 ./tool/build_ios_release.sh
+            cd ios
+            pod install --repo-update
+    - xcode-archive@6:
+        inputs:
+        - project_path: ios/Runner.xcworkspace
+        - scheme: Runner
+        - configuration: Release
+        - platform: iOS
+        - distribution_method: app-store
+        # Creates or renews the App Store profile through the App Store
+        # Connect API key.
+        - automatic_code_signing: api-key
+    - deploy-to-itunesconnect-application-loader@2:
+        inputs:
+        - connection: api_key
+    - deploy-to-bitrise-io@3: {}
+
+  android-play-internal:
+    meta:
+      bitrise.io:
+        stack: ubuntu-noble-24.04-bitrise-2025-android
+    before_run:
+    - _setup
+    steps:
+    - script@1:
+        title: Build the signed app bundle
+        inputs:
+        - content: |-
+            set -euo pipefail
+            keystore="$HOME/lecionario-upload.jks"
+            curl -fsSL "$BITRISEIO_ANDROID_KEYSTORE_URL" -o "$keystore"
+            cat > android/key.properties <<EOF
+            storePassword=$BITRISEIO_ANDROID_KEYSTORE_PASSWORD
+            keyPassword=$BITRISEIO_ANDROID_KEYSTORE_PRIVATE_KEY_PASSWORD
+            keyAlias=$BITRISEIO_ANDROID_KEYSTORE_ALIAS
+            storeFile=$keystore
+            EOF
+            # Runs tool/verify_android_release.sh with the upload key required.
+            ./tool/build_android_release.sh
+            envman add --key BITRISE_AAB_PATH \
+              --value "$BITRISE_SOURCE_DIR/build/app/outputs/bundle/release/app-release.aab"
+    - google-play-deploy@4:
+        inputs:
+        - service_account_json_key_path: $BITRISEIO_SERVICE_ACCOUNT_JSON_KEY_URL
+        - package_name: $PACKAGE_NAME
+        - app_path: $BITRISE_AAB_PATH
+        - track: internal
+        - status: completed
+    - deploy-to-bitrise-io@3: {}
