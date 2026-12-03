@@ -94,13 +94,21 @@ permanente para este commit:
    Se for um segundo build da mesma versão (`./tool/version.sh bump build`),
    use `v<versão>-<build>` (ex.: `v1.2.0-12`): a tag precisa ser única e
    continuar começando com `v`.
+
+   **Numa sessão na nuvem** (Claude Code na web ou no app), o push da tag
+   cai no proxy e a API do GitHub não cria a tag. Não insista: envie o
+   commit da versão e peça à pessoa para criar a tag nesse commit (passe o
+   SHA):
+   - no Mac: `git fetch origin && git tag <tag> <sha> && git push origin <tag>`;
+   - no GitHub: **Releases → Draft a new release**, digite a tag nova em
+     *Choose a tag*, target `main`, **Publish release**.
 2. A tag dispara o pipeline `release`: `ios-testflight` e
    `android-play-internal`. Acompanhe em app.bitrise.io:
    - iOS: depois do envio, 10 a 30 min de processamento da Apple até o build
      aparecer no App Store Connect;
    - Android: a versão aparece em **Teste interno** no Play Console.
-3. **Se a tag não disparar nada** (por exemplo, se o plano não aceitar
-   pipelines), rode à mão: **Start build**, branch `main`, e em **Target**
+3. **Se a tag não disparar nada** (o plano Hobby aceita pipelines: a
+   1.54.0 saiu assim), rode à mão: **Start build**, branch `main`, e em **Target**
    escolha o workflow.
 4. Siga para a seção 4 quando os dois builds terminarem.
 
